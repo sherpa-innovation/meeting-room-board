@@ -14,7 +14,11 @@ the rest are checked by the reviewers.
 
 ## Layout
 - Code lives in `src/` as plain modules; `src/app.py` holds the WSGI entry point `app`.
-- Tests live in `tests/test_<module>.py`, one file per module.
+- Tests live in `tests/test_<module>.py`, one file per module, except when that module's primary test
+  file is an approved, protected acceptance-test file that must not be edited (e.g. `tests/test_app.py`
+  for `src/app.py`): a later, narrower case for that same module then lives in its own
+  `tests/test_<module>_<topic>.py` file, with a docstring saying why it's separate
+  [cite: tests/test_app_refresh.py] [cite: tests/test_app_parse_form.py] [cite: tests/test_app_timezone.py].
 - Data the app keeps goes under the folder named by the `DATA_DIR` environment variable (default `./data`); never
   next to the code.
 
