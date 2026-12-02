@@ -14,11 +14,7 @@ the rest are checked by the reviewers.
 
 ## Layout
 - Code lives in `src/` as plain modules; `src/app.py` holds the WSGI entry point `app`.
-- Tests live in `tests/test_<module>.py`, one file per module, except when that module's primary test
-  file is an approved, protected acceptance-test file that must not be edited (e.g. `tests/test_app.py`
-  for `src/app.py`): a later, narrower case for that same module then lives in its own
-  `tests/test_<module>_<topic>.py` file, with a docstring saying why it's separate
-  [cite: tests/test_app_refresh.py] [cite: tests/test_app_parse_form.py] [cite: tests/test_app_timezone.py].
+- Tests live in `tests/test_<module>.py`, one file per module.
 - Data the app keeps goes under the folder named by the `DATA_DIR` environment variable (default `./data`); never
   next to the code.
 
@@ -29,11 +25,7 @@ the rest are checked by the reviewers.
 ## Conventions
 - Type-annotate every public function and give it a one-line docstring.
 - Escape everything put into HTML (`html.escape`); build no HTML from unescaped input.
-- Validate input where it enters; never let a stack trace reach the response. A malformed request body
-  (e.g. one `wsgi.input` can't be read as form data) and a request that parses fine but is refused by a
-  business rule (a blank/too-long name, an unknown room, a room already taken) both answer 200, with the
-  refusal message rendered into the page's own response, so one POST gets one response a test (or a
-  person) can read directly [cite: src/app.py] [cite: src/rooms.py].
+- Validate input where it enters and answer a bad request with 400 and a message; never a stack trace.
 - Lint-clean at line length 110 (*enforced*).
 
 ## Coding conventions
