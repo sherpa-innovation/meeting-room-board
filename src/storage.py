@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import fcntl
 import json
+import logging
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
 Bookings = dict[str, dict[str, str]]
+
+logger = logging.getLogger(__name__)
 
 
 def data_dir() -> Path:
@@ -48,8 +51,10 @@ def load() -> Bookings:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
+        logger.warning("could not read bookings file %s; falling back to all rooms free", path)
         return {}
     if not isinstance(data, dict):
+        logger.warning("bookings file %s did not hold a mapping; falling back to all rooms free", path)
         return {}
     return data
 

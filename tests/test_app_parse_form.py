@@ -38,3 +38,24 @@ def test_a_non_numeric_content_length_is_treated_as_an_empty_body() -> None:
 
     assert said["status"] == "200 OK"
     assert "unknown room" in body.lower()
+
+
+def test_a_body_that_is_not_valid_utf_8_is_refused_not_crashed_on() -> None:
+    """A body that can't be decoded as UTF-8 never raises; it is just read as no fields given."""
+    said: dict = {}
+
+    def start_response(status: str, headers: list[tuple[str, str]]) -> None:
+        said["status"] = status
+
+    raw = b"room=Alder&name=\xff\xfe"
+    environ = {
+        "REQUEST_METHOD": "POST",
+        "PATH_INFO": "/book",
+        "CONTENT_LENGTH": str(len(raw)),
+        "CONTENT_TYPE": "application/x-www-form-urlencoded",
+        "wsgi.input": io.BytesIO(raw),
+    }
+    body = b"".join(app(environ, start_response)).decode()
+
+    assert said["status"] == "200 OK"
+    assert "unknown room" in body.lower()

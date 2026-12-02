@@ -26,3 +26,16 @@ def test_a_bookings_file_holding_non_mapping_json_falls_back_to_empty(tmp_path: 
     (tmp_path / "bookings.json").write_text(json.dumps(["not", "a", "mapping"]))
 
     assert storage.load() == {}
+
+
+def test_an_unreadable_bookings_file_is_logged_before_falling_back(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """HLD.md requires the fallback to a corrupt file be logged, not silent (AC-10's "no crash")."""
+    (tmp_path / "bookings.json").write_text("not valid json {{{")
+
+    with caplog.at_level("WARNING"):
+        result = storage.load()
+
+    assert result == {}
+    assert "bookings" in caplog.text.lower()

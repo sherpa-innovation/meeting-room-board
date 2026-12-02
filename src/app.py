@@ -44,6 +44,7 @@ function refreshBoard() {
         }
     });
 }
+refreshBoard();
 setInterval(refreshBoard, 30000);
 </script>"""
 
@@ -103,7 +104,11 @@ def parse_form(environ: dict[str, Any]) -> dict[str, str]:
     except ValueError:
         length = 0
     raw = environ["wsgi.input"].read(length) if length else b""
-    parsed = parse_qs(raw.decode(), keep_blank_values=True)
+    try:
+        text = raw.decode()
+    except UnicodeDecodeError:
+        return {}
+    parsed = parse_qs(text, keep_blank_values=True)
     return {key: values[0] for key, values in parsed.items()}
 
 
