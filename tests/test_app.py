@@ -162,7 +162,7 @@ def test_concurrent_bookings_for_the_same_room_only_the_first_wins(tmp_path: Pat
 def test_a_blank_or_whitespace_only_name_is_refused() -> None:
     """Checks AC-5."""
     for bad_name in ("", "   "):
-        status, _, body = book("Alder", bad_name)
+        status, _, _body = book("Alder", bad_name)
         assert status == "200 OK"
         assert find_room(api_status(), "Alder")["status"] == "Free"
 
@@ -222,11 +222,11 @@ def test_one_name_can_hold_more_than_one_room_at_once() -> None:
 
 def test_bookings_survive_an_application_or_server_restart(tmp_path: Path) -> None:
     """Checks AC-10."""
-    book("Alder", "Dana")
-    before = read_bookings(tmp_path)["Alder"]
-
     import app as app_module
     import storage
+
+    book("Alder", "Dana")
+    before = read_bookings(tmp_path)["Alder"]
 
     importlib.reload(storage)
     importlib.reload(app_module)
