@@ -164,7 +164,7 @@ def test_a_blank_or_whitespace_only_name_is_refused() -> None:
     for bad_name in ("", "   "):
         status, _, body = book("Alder", bad_name)
         assert status == "200 OK"
-        assert "name" in body.lower()
+        assert "name required" in body.lower()
         assert find_room(api_status(), "Alder")["status"] == "Free"
 
 
@@ -172,7 +172,7 @@ def test_a_name_over_40_characters_is_refused_but_exactly_40_is_accepted() -> No
     """Checks AC-6."""
     status, _, body = book("Alder", "a" * 41)
     assert status == "200 OK"
-    assert "name" in body.lower()
+    assert "name too long" in body.lower()
     assert find_room(api_status(), "Alder")["status"] == "Free"
 
     book("Birch", "a" * 40)
@@ -366,15 +366,15 @@ def test_booking_an_unknown_or_missing_room_is_refused() -> None:
     """Checks AC-15."""
     status, _, body = book("Garage", "Dana")
     assert status == "200 OK"
-    assert "room" in body.lower()
+    assert "unknown room" in body.lower()
 
     status, _, body = book("", "Dana")
     assert status == "200 OK"
-    assert "room" in body.lower()
+    assert "unknown room" in body.lower()
 
     status, _, body = call("/book", method="POST", body=urlencode({"name": "Dana"}))
     assert status == "200 OK"
-    assert "room" in body.lower()
+    assert "unknown room" in body.lower()
 
     final = api_status()
     assert all(r["status"] == "Free" for r in final["rooms"])
