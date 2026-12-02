@@ -25,7 +25,11 @@ the rest are checked by the reviewers.
 ## Conventions
 - Type-annotate every public function and give it a one-line docstring.
 - Escape everything put into HTML (`html.escape`); build no HTML from unescaped input.
-- Validate input where it enters and answer a bad request with 400 and a message; never a stack trace.
+- Validate input where it enters; never let a stack trace reach the response. A request that cannot
+  even be parsed (e.g. a body `wsgi.input` can't be read as form data) answers 400 with a message; a
+  request that parses fine but is refused by a business rule (a blank/too-long name, an unknown room, a
+  room already taken) answers 200, with the refusal message rendered into the page's own response, so
+  one POST gets one response a test (or a person) can read directly [cite: src/app.py] [cite: src/rooms.py].
 - Lint-clean at line length 110 (*enforced*).
 
 ## Coding conventions
