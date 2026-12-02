@@ -256,8 +256,9 @@ def test_the_page_polls_api_status_at_least_every_30_seconds() -> None:
     assert "<script" in body
     script = body[body.index("<script"):]
     assert "/api/status" in script
-    intervals = [int(n) for n in re.findall(r"\d+", script)]
-    assert any(0 < n <= 30000 for n in intervals)
+    match = re.search(r"set(?:Interval|Timeout)\([^,]+,\s*(\d+)\)", script)
+    assert match is not None
+    assert 0 < int(match.group(1)) <= 30000
 
 
 def test_api_status_reflects_a_booking_made_after_the_page_loaded() -> None:
