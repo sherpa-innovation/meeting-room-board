@@ -225,9 +225,8 @@ def test_one_name_can_hold_more_than_one_room_at_once() -> None:
 
 def test_bookings_survive_an_application_or_server_restart(tmp_path: Path) -> None:
     """Checks AC-10."""
-    import storage
-
     import app as app_module
+    import storage
 
     book("Alder", "Dana")
     before = read_bookings(tmp_path)["Alder"]

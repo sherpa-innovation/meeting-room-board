@@ -155,7 +155,7 @@ def app(environ: dict, start_response: StartResponse) -> Iterable[bytes]:
         form = _read_form(environ)
         room = form.get("room", [""])[0]
         name = form.get("name", [""])[0]
-        result = rooms.book_room(room, name, now=datetime.now())
+        result = rooms.book_room(room, name, now=datetime.now())  # noqa: DTZ005
         start_response("200 OK", [("Content-Type", "text/html; charset=utf-8")])
         return [render_board(result.message)]
 

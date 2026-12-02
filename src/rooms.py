@@ -98,7 +98,7 @@ def room_state(name: str, bookings: storage.Bookings, now: datetime) -> RoomStat
 
 def board_state(now: datetime | None = None) -> BoardState:
     """The whole board's current state, self-cleaning expired bookings as it goes."""
-    now = now or datetime.now()
+    now = now or datetime.now()  # noqa: DTZ005
     with storage.locked():
         bookings = _current_bookings(now)
     rooms = tuple(room_state(name, bookings, now) for name in ROOMS)
@@ -110,7 +110,7 @@ def board_state(now: datetime | None = None) -> BoardState:
 
 def book_room(room: str, name: str, now: datetime | None = None) -> BookingResult:
     """Attempt to book `room` for `name` starting at `now`; the only writer of the bookings file."""
-    now = now or datetime.now()
+    now = now or datetime.now()  # noqa: DTZ005
     room_error = validate_room(room)
     if room_error is not None:
         return BookingResult(False, room_error)
