@@ -3,16 +3,49 @@
 from __future__ import annotations
 
 import html
-import os
+import json
 from collections.abc import Callable, Iterable
-from pathlib import Path
+from datetime import datetime
+from typing import Any
+from urllib.parse import parse_qs
+
+import rooms
 
 StartResponse = Callable[[str, list[tuple[str, str]]], object]
 
-
-def data_dir() -> Path:
-    """Where the app keeps its data: `DATA_DIR`, else `./data`."""
-    return Path(os.environ.get("DATA_DIR", "data"))
+REFRESH_SCRIPT = """<script>
+function roomStatusText(room) {
+    if (room.status === "Free") { return "Free"; }
+    return "Busy (" + room.booked_by + ", " + room.minutes_remaining + " min left)";
+}
+function formatTime(iso) {
+    var d = new Date(iso);
+    var pad = function (n) { return String(n).padStart(2, "0"); };
+    return pad(d.getHours()) + ":" + pad(d.getMinutes());
+}
+function refreshBoard() {
+    fetch("/api/status").then(function (response) { return response.json(); }).then(function (data) {
+        data.rooms.forEach(function (room) {
+            var statusEl = document.getElementById("room-" + room.name + "-status");
+            if (statusEl) { statusEl.textContent = roomStatusText(room); }
+            var formEl = document.getElementById("room-" + room.name + "-form");
+            if (formEl) { formEl.hidden = room.status !== "Free"; }
+        });
+        var bannerEl = document.getElementById("banner");
+        if (bannerEl) {
+            if (data.any_room_free) {
+                bannerEl.hidden = true;
+                bannerEl.textContent = "";
+            } else {
+                bannerEl.hidden = false;
+                bannerEl.textContent = "No room is free right now. The next room will be free at "
+                    + formatTime(data.next_free_at) + ".";
+            }
+        }
+    });
+}
+setInterval(refreshBoard, 30000);
+</script>"""
 
 
 def page(title: str, body: str) -> bytes:
@@ -21,17 +54,87 @@ def page(title: str, body: str) -> bytes:
             f"</head><body>{body}</body></html>").encode()
 
 
+def render_room(room: dict[str, Any]) -> str:
+    """One room's section of the board: its status and its booking form."""
+    name = html.escape(room["name"])
+    busy = room["status"] != "Free"
+    if busy:
+        booked_by = html.escape(room["booked_by"])
+        status_text = f"Busy ({booked_by}, {room['minutes_remaining']} min left)"
+    else:
+        status_text = "Free"
+    hidden_attr = " hidden" if busy else ""
+    form = (
+        f'<form id="room-{name}-form" method="post" action="/book"{hidden_attr}>'
+        f'<input type="hidden" name="room" value="{name}">'
+        '<input type="text" name="name" placeholder="Your name" maxlength="40">'
+        '<button type="submit">Book for 30 minutes</button>'
+        "</form>"
+    )
+    return (
+        "<section>"
+        f"<h2>{name}</h2>"
+        f'<p id="room-{name}-status">{status_text}</p>'
+        f"{form}"
+        "</section>"
+    )
+
+
+def render_banner(status: dict[str, Any]) -> str:
+    """The "no room is free" banner, shown only when it applies (AC-12)."""
+    if status["any_room_free"]:
+        return '<p id="banner" hidden></p>'
+    next_free = datetime.fromisoformat(status["next_free_at"]).strftime("%H:%M")
+    text = html.escape(f"No room is free right now. The next room will be free at {next_free}.")
+    return f'<p id="banner">{text}</p>'
+
+
+def render_board(status: dict[str, Any], message: str | None = None) -> str:
+    """The whole board: heading, an optional result message, the banner, rooms, and the refresh script."""
+    message_html = f'<p id="message">{html.escape(message)}</p>' if message else ""
+    rooms_html = "".join(render_room(room) for room in status["rooms"])
+    return f"<h1>Hello</h1>{message_html}{render_banner(status)}{rooms_html}{REFRESH_SCRIPT}"
+
+
+def parse_form(environ: dict[str, Any]) -> dict[str, str]:
+    """The form fields of a `POST` request body, with blank values kept (not dropped)."""
+    try:
+        length = int(environ.get("CONTENT_LENGTH") or 0)
+    except ValueError:
+        length = 0
+    raw = environ["wsgi.input"].read(length) if length else b""
+    parsed = parse_qs(raw.decode(), keep_blank_values=True)
+    return {key: values[0] for key, values in parsed.items()}
+
+
 def app(environ: dict, start_response: StartResponse) -> Iterable[bytes]:
     """Answer one request."""
     path = environ.get("PATH_INFO", "/")
+    method = environ.get("REQUEST_METHOD", "GET")
+
     if path == "/health":
         start_response("200 OK", [("Content-Type", "text/plain; charset=utf-8")])
         return [b"ok"]
-    if path != "/":
-        start_response("404 Not Found", [("Content-Type", "text/plain; charset=utf-8")])
-        return [b"not found"]
-    start_response("200 OK", [("Content-Type", "text/html; charset=utf-8")])
-    return [page("Hello", "<h1>Hello</h1><p>Built with SHERPA.</p>")]
+
+    if path == "/" and method == "GET":
+        status = rooms.board_status()
+        start_response("200 OK", [("Content-Type", "text/html; charset=utf-8")])
+        return [page("Meeting room board", render_board(status))]
+
+    if path == "/api/status" and method == "GET":
+        status = rooms.board_status()
+        start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
+        return [json.dumps(status).encode()]
+
+    if path == "/book" and method == "POST":
+        form = parse_form(environ)
+        result = rooms.book(form.get("room", ""), form.get("name", ""))
+        status = rooms.board_status()
+        start_response("200 OK", [("Content-Type", "text/html; charset=utf-8")])
+        return [page("Meeting room board", render_board(status, result.message))]
+
+    start_response("404 Not Found", [("Content-Type", "text/plain; charset=utf-8")])
+    return [b"not found"]
 
 
 if __name__ == "__main__":
