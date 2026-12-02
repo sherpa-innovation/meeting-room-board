@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import storage
@@ -50,7 +50,7 @@ def _minutes_remaining(end: datetime, now: datetime) -> int:
 
 def board_status(now: datetime | None = None) -> dict[str, Any]:
     """The current state of all three rooms, self-cleaning any expired booking as it goes."""
-    now = now or datetime.now()
+    now = now or datetime.now(UTC)
     with storage.locked():
         stored = storage.load()
         active = _active(stored, now)
@@ -82,7 +82,7 @@ def board_status(now: datetime | None = None) -> dict[str, Any]:
 
 def book(room: str, name: str, now: datetime | None = None) -> BookingResult:
     """Attempt to book `room` for `name` starting now, for exactly `BOOKING_MINUTES` minutes."""
-    now = now or datetime.now()
+    now = now or datetime.now(UTC)
     room_error = validate_room(room)
     if room_error:
         return BookingResult(False, room_error)
