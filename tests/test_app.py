@@ -162,14 +162,17 @@ def test_concurrent_bookings_for_the_same_room_only_the_first_wins(tmp_path: Pat
 def test_a_blank_or_whitespace_only_name_is_refused() -> None:
     """Checks AC-5."""
     for bad_name in ("", "   "):
-        status, _, _body = book("Alder", bad_name)
+        status, _, body = book("Alder", bad_name)
         assert status == "200 OK"
+        assert "name" in body.lower()
         assert find_room(api_status(), "Alder")["status"] == "Free"
 
 
 def test_a_name_over_40_characters_is_refused_but_exactly_40_is_accepted() -> None:
     """Checks AC-6."""
-    book("Alder", "a" * 41)
+    status, _, body = book("Alder", "a" * 41)
+    assert status == "200 OK"
+    assert "name" in body.lower()
     assert find_room(api_status(), "Alder")["status"] == "Free"
 
     book("Birch", "a" * 40)
@@ -294,6 +297,7 @@ def test_all_rooms_busy_states_plainly_that_none_is_free(tmp_path: Path) -> None
 
     _, _, body = call("/")
     assert re.search(r"no\b.{0,30}\bfree\b", body, re.IGNORECASE)
+    assert expected_next_free.strftime("%H:%M") in body
 
 
 def test_booker_name_disappears_once_the_booking_ends(tmp_path: Path) -> None:
@@ -311,6 +315,43 @@ def test_booker_name_disappears_once_the_booking_ends(tmp_path: Path) -> None:
     assert read_bookings(tmp_path).get("Alder") is None
 
 
+def test_a_missing_bookings_file_is_treated_as_all_rooms_free(tmp_path: Path) -> None:
+    """Checks the missing-file fallback HLD.md requires ("Missing or unreadable file at start")."""
+    assert not bookings_file(tmp_path).exists()
+
+    status, _, body = call("/")
+    assert status == "200 OK"
+    for name in ROOMS:
+        assert name in body
+
+    final = api_status()
+    assert all(
+        r["status"] == "Free" and r["booked_by"] is None and r["minutes_remaining"] is None
+        for r in final["rooms"]
+    )
+
+
+def test_an_unreadable_bookings_file_falls_back_to_all_rooms_free(tmp_path: Path) -> None:
+    """Checks the corrupt-file fallback HLD.md requires ("Missing or unreadable file at start")."""
+    bookings_file(tmp_path).write_text("not valid json {{{")
+
+    status, _, body = call("/")
+    assert status == "200 OK"
+    for name in ROOMS:
+        assert name in body
+
+    final = api_status()
+    assert all(
+        r["status"] == "Free" and r["booked_by"] is None and r["minutes_remaining"] is None
+        for r in final["rooms"]
+    )
+
+    status, _, _ = book("Alder", "Dana")
+    assert status == "200 OK"
+    assert find_room(api_status(), "Alder")["status"] == "Busy"
+    assert read_bookings(tmp_path)["Alder"]["name"] == "Dana"
+
+
 def test_a_name_with_html_is_shown_as_plain_text_not_executed() -> None:
     """Checks AC-14."""
     malicious = "<script>alert(1)</script>"
@@ -323,11 +364,17 @@ def test_a_name_with_html_is_shown_as_plain_text_not_executed() -> None:
 
 def test_booking_an_unknown_or_missing_room_is_refused() -> None:
     """Checks AC-15."""
-    status, _, _ = book("Garage", "Dana")
+    status, _, body = book("Garage", "Dana")
     assert status == "200 OK"
+    assert "room" in body.lower()
 
-    status, _, _ = book("", "Dana")
+    status, _, body = book("", "Dana")
     assert status == "200 OK"
+    assert "room" in body.lower()
+
+    status, _, body = call("/book", method="POST", body=urlencode({"name": "Dana"}))
+    assert status == "200 OK"
+    assert "room" in body.lower()
 
     final = api_status()
     assert all(r["status"] == "Free" for r in final["rooms"])
