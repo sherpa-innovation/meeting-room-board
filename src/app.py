@@ -23,6 +23,12 @@ function formatTime(iso) {
     var pad = function (n) { return String(n).padStart(2, "0"); };
     return pad(d.getHours()) + ":" + pad(d.getMinutes());
 }
+function localizeMessage() {
+    var el = document.getElementById("message");
+    if (el && el.dataset.endIso) {
+        el.textContent = el.textContent.replace(/\\d{2}:\\d{2} UTC$/, formatTime(el.dataset.endIso));
+    }
+}
 function refreshBoard() {
     fetch("/api/status").then(function (response) { return response.json(); }).then(function (data) {
         data.rooms.forEach(function (room) {
@@ -44,6 +50,7 @@ function refreshBoard() {
         }
     });
 }
+localizeMessage();
 refreshBoard();
 setInterval(refreshBoard, 30000);
 </script>"""
@@ -86,13 +93,27 @@ def render_banner(status: dict[str, Any]) -> str:
     if status["any_room_free"]:
         return '<p id="banner" hidden></p>'
     next_free = datetime.fromisoformat(status["next_free_at"]).strftime("%H:%M")
-    text = html.escape(f"No room is free right now. The next room will be free at {next_free}.")
+    text = html.escape(f"No room is free right now. The next room will be free at {next_free} UTC.")
     return f'<p id="banner">{text}</p>'
 
 
-def render_board(status: dict[str, Any], message: str | None = None) -> str:
+def render_message(message: str | None, end: datetime | None) -> str:
+    """The one-line result of a booking attempt, if any.
+
+    When the booking succeeded, `end` is the new booking's UTC end time: it is shown here in
+    UTC (clearly labelled, since nothing has run yet to know the visitor's own time zone) via a
+    `data-end-iso` attribute the page's script reads to show the same instant in the visitor's
+    own local time instead, once it runs (mirrors the "next room free at" banner).
+    """
+    if not message:
+        return ""
+    attr = f' data-end-iso="{html.escape(end.isoformat())}"' if end else ""
+    return f'<p id="message"{attr}>{html.escape(message)}</p>'
+
+
+def render_board(status: dict[str, Any], message: str | None = None, end: datetime | None = None) -> str:
     """The whole board: heading, an optional result message, the banner, rooms, and the refresh script."""
-    message_html = f'<p id="message">{html.escape(message)}</p>' if message else ""
+    message_html = render_message(message, end)
     rooms_html = "".join(render_room(room) for room in status["rooms"])
     return f"<h1>Hello</h1>{message_html}{render_banner(status)}{rooms_html}{REFRESH_SCRIPT}"
 
@@ -136,7 +157,7 @@ def app(environ: dict, start_response: StartResponse) -> Iterable[bytes]:
         result = rooms.book(form.get("room", ""), form.get("name", ""))
         status = rooms.board_status()
         start_response("200 OK", [("Content-Type", "text/html; charset=utf-8")])
-        return [page("Meeting room board", render_board(status, result.message))]
+        return [page("Meeting room board", render_board(status, result.message, result.end))]
 
     start_response("404 Not Found", [("Content-Type", "text/plain; charset=utf-8")])
     return [b"not found"]

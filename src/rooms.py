@@ -20,6 +20,9 @@ class BookingResult:
 
     ok: bool
     message: str
+    end: datetime | None = None
+    """The new booking's end time (UTC, aware), if `ok`, else `None`; lets a page convert the
+    time named in `message` to the visitor's own local time once its script has run."""
 
 
 def validate_room(room: str) -> str | None:
@@ -103,4 +106,5 @@ def book(room: str, name: str, now: datetime | None = None) -> BookingResult:
         end = now + timedelta(minutes=BOOKING_MINUTES)
         active[room] = {"name": name, "start": now.isoformat(), "end": end.isoformat()}
         storage.save(active)
-        return BookingResult(True, f"Booked {room} for {name} until {end.strftime('%H:%M')}")
+        message = f"Booked {room} for {name} until {end.strftime('%H:%M')} UTC"
+        return BookingResult(True, message, end=end)
