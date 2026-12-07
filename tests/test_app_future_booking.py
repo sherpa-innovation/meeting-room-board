@@ -307,13 +307,26 @@ def test_the_boards_html_shows_no_upcoming_placeholder_for_an_untouched_room() -
     """Checks AC-8.
 
     An untouched room's board section must render an empty upcoming list (no `<ul>`/`<li>`
-    markup, no stale or placeholder entry) in the HTML itself, not only in the JSON status.
+    markup, no stale or placeholder entry) in the HTML itself, not only in the JSON status. A
+    build that never renders `upcoming` at all (no `<ul>` anywhere, for any room) would make the
+    old, narrower version of this test pass vacuously, so this also books a slot in a *different*
+    room and requires that room's section to show the `<ul>` markup this same test forbids for
+    the untouched one - a no-op implementation that renders no upcoming list anywhere fails this.
     """
+    start, _ = a_future_slot()
+    booked_status, _, _ = book_slot("Alder", "Dana", start.isoformat())
+    assert booked_status == "200 OK"
+
     _, _, body = call("/")
 
-    section = body.split("<h2>Birch</h2>", 1)[1].split("</section>", 1)[0]
-    assert "<ul>" not in section
-    assert "<li>" not in section
+    untouched_section = body.split("<h2>Birch</h2>", 1)[1].split("</section>", 1)[0]
+    assert "<ul>" not in untouched_section
+    assert "<li>" not in untouched_section
+
+    booked_section = body.split("<h2>Alder</h2>", 1)[1].split("</section>", 1)[0]
+    assert "<ul>" in booked_section
+    assert "<li>" in booked_section
+    assert "Dana" in booked_section
 
 
 def test_the_existing_immediate_book_form_and_status_ids_are_unchanged() -> None:
