@@ -190,13 +190,15 @@ def test_style_defines_a_light_green_free_card_and_a_light_red_not_free_card_bot
 
 def test_booking_a_room_keeps_its_status_wording_byte_for_byte_unchanged() -> None:
     """Checks AC-18: the status word, holder's name and minutes remaining are exactly what they
-    are today; only the card's class and colour are new."""
+    are today, on a card that now also carries the new not-free colour class; wording and colour
+    are independent, so both must hold at once."""
     book("Birch", "Dana")
     _, _, body = call("/")
 
     match = re.search(r'<p class="status" id="room-Birch-status">([^<]*)</p>', body)
     assert match is not None
     assert re.fullmatch(r"Busy \(Dana, (29|30) min left\)", match.group(1))
+    assert section_for(body, "Birch") == '<section class="room not-free" id="room-Birch">'
 
 
 def test_a_name_with_html_never_leaks_into_the_room_s_class() -> None:
@@ -261,15 +263,18 @@ def test_refresh_board_s_live_class_is_idempotent_when_a_room_s_status_is_unchan
 
 def test_the_api_status_shape_and_book_endpoint_are_unaffected_by_the_new_colour() -> None:
     """Checks AC-20: `/api/status`'s JSON shape and the booking flow's result stay exactly as
-    they are today; only the server-rendered HTML gains a class."""
+    they are today, while the HTML the same booking produces now also carries the new
+    server-rendered colour class (AC-16) - the JSON gains nothing, only the HTML does."""
     before = api_status()
     assert set(before) == {"rooms", "any_room_free", "next_free_at", "today"}
     for room in before["rooms"]:
         assert set(room) == {"name", "status", "booked_by", "minutes_remaining", "schedule"}
+    assert section_for(call("/")[2], "Alder") == '<section class="room free" id="room-Alder">'
 
     status, _, body = book("Alder", "Dana")
     assert status == "200 OK"
     assert "Booked Alder for Dana until" in body
+    assert section_for(body, "Alder") == '<section class="room not-free" id="room-Alder">'
 
     after = api_status()
     assert set(after) == {"rooms", "any_room_free", "next_free_at", "today"}
