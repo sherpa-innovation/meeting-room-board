@@ -34,6 +34,8 @@ function refreshBoard() {
         data.rooms.forEach(function (room) {
             var statusEl = document.getElementById("room-" + room.name + "-status");
             if (statusEl) { statusEl.textContent = roomStatusText(room); }
+            var sectionEl = document.getElementById("room-" + room.name);
+            if (sectionEl) { sectionEl.className = room.status === "Free" ? "room free" : "room not-free"; }
             var formEl = document.getElementById("room-" + room.name + "-form");
             if (formEl) { formEl.hidden = room.status !== "Free"; }
         });
@@ -66,6 +68,8 @@ main{max-width:1100px;margin:0 auto;padding:28px 40px 40px}
 .rooms{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
 section.room{background:#fff;border:1px solid #dde1e6;border-radius:12px;padding:22px 24px;
 box-shadow:0 1px 3px rgba(31,41,51,.06)}
+.room.free{background:#d7f3dc;color:#1f2933}
+.room.not-free{background:#f8d7da;color:#1f2933}
 section.room h2{margin:0 0 4px;font-size:22px}
 .where{margin:0;color:#616e7c;font-size:14px}
 .facts{list-style:none;padding:0;margin:14px 0;display:flex;flex-wrap:wrap;gap:6px}
@@ -101,6 +105,7 @@ def render_room(room: dict[str, Any]) -> str:
     """One room's section of the board: its status and its booking form."""
     name = html.escape(room["name"])
     busy = room["status"] != "Free"
+    css_class = "room not-free" if busy else "room free"
     if busy:
         booked_by = html.escape(room["booked_by"])
         status_text = f"{room['status']} ({booked_by}, {room['minutes_remaining']} min left)"
@@ -123,7 +128,7 @@ def render_room(room: dict[str, Any]) -> str:
     )
     schedule = f'<p class="label">Blocked today (IST)</p><ul class="schedule">{slots}</ul>' if slots else ""
     return (
-        '<section class="room">'
+        f'<section class="{css_class}" id="room-{name}">'
         f"<h2>{name}</h2>"
         f'<p class="where">{html.escape(where)}</p>'
         f'<ul class="facts">{facts_html}</ul>'
