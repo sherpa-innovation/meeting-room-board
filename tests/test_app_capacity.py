@@ -122,49 +122,62 @@ def test_every_rooms_capacity_appears_in_both_a_free_and_a_busy_board_render() -
 
 
 def test_json_api_status_is_unchanged_by_the_capacity_display(tmp_path: Path) -> None:
-    """Checks AC-3."""
+    """Checks AC-3: the JSON API gains no capacity field while the HTML board does gain one."""
     status = api_status()
     assert [r["name"] for r in status["rooms"]] == list(ROOMS)
     for room in status["rooms"]:
         assert set(room.keys()) == {"name", "status", "booked_by", "minutes_remaining", "upcoming"}
+        assert "capacity" not in room
         assert room["status"] == "Free"
         assert room["booked_by"] is None
         assert room["minutes_remaining"] is None
     assert status["any_room_free"] is True
     assert status["next_free_at"] is None
+    # The JSON response carries no capacity, but the HTML board (this same unchanged state) does.
+    assert f"Alder {MIDDLE_DOT} seats 4" in board_body()
 
 
 def test_booking_a_free_room_still_succeeds_with_its_usual_message() -> None:
-    """Checks AC-3."""
+    """Checks AC-3: the booking message is unchanged, and the re-rendered board still gains
+    capacity text, both on the very page returned by the booking POST."""
     status, _, body = book("Alder", "Dana")
     assert status == "200 OK"
     assert "Booked Alder for Dana until" in body
     assert "UTC" in body
+    assert f"Alder {MIDDLE_DOT} seats 4" in body
+    assert f"Birch {MIDDLE_DOT} seats 6" in body
 
 
 def test_a_busy_room_still_refuses_a_second_booking_with_its_usual_message() -> None:
-    """Checks AC-3."""
+    """Checks AC-3: the refusal message is unchanged, and the board returned alongside it still
+    gains the busy room's capacity text."""
     book("Birch", "Dana")
     status, _, body = book("Birch", "Sam")
     assert status == "200 OK"
     assert "Birch is taken by Dana for" in body
     assert "more minute(s)" in body
     assert find_room(api_status(), "Birch")["booked_by"] == "Dana"
+    assert f"Birch {MIDDLE_DOT} seats 6" in body
 
 
 def test_booking_an_unknown_room_is_still_refused_with_its_usual_message() -> None:
-    """Checks AC-3."""
+    """Checks AC-3: the refusal message is unchanged, and the board returned alongside it still
+    gains every room's capacity text."""
     status, _, body = book("Garage", "Dana")
     assert status == "200 OK"
     assert "unknown room" in body.lower()
+    for name, capacity in EXPECTED_CAPACITY.items():
+        assert f"{name} {MIDDLE_DOT} seats {capacity}" in body
 
 
 def test_a_blank_name_is_still_refused_with_its_usual_message() -> None:
-    """Checks AC-3."""
+    """Checks AC-3: the refusal message is unchanged, and the board returned alongside it still
+    gains the room's capacity text."""
     status, _, body = book("Alder", "   ")
     assert status == "200 OK"
     assert "name required" in body.lower()
     assert find_room(api_status(), "Alder")["status"] == "Free"
+    assert f"Alder {MIDDLE_DOT} seats 4" in body
 
 
 def test_each_rooms_capacity_text_is_paired_with_its_own_name_not_anothers() -> None:
