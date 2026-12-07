@@ -85,10 +85,17 @@ def without_style(body: str) -> str:
 
 
 def rule_declarations(style: str, class_name: str) -> str:
-    """The declaration block (between `{` and `}`) of the CSS rule for `.{class_name}` in `style`."""
-    pattern = r"\." + re.escape(class_name) + r"\s*\{([^}]*)\}"
+    """The declaration block (between `{` and `}`) of the `section.room.{class_name}` rule in `style`.
+
+    Anchored to the `section.room.` prefix (not a bare `.{class_name}`): the LLD relies on that
+    two-class selector's higher specificity to win over the existing `section.room{background:#fff...}`
+    rule regardless of rule order, so a bare `.{class_name}{...}` rule would declare the right-looking
+    colours while losing the cascade in a real browser, leaving the card white; only the anchored
+    selector is the one that actually colours the card.
+    """
+    pattern = r"section\.room\." + re.escape(class_name) + r"\s*\{([^}]*)\}"
     match = re.search(pattern, style)
-    assert match is not None, f"no CSS rule found for .{class_name}"
+    assert match is not None, f"no `section.room.{class_name}` CSS rule found"
     return match.group(1)
 
 
@@ -180,7 +187,7 @@ def test_busy_and_blocked_rooms_cards_are_marked_and_coloured_the_same_red(
     assert re.search(r'class="room\s+room-busy"', blocked_section) is not None
 
     style = style_text(blocked_body)
-    assert len(re.findall(r"\.room-busy\s*\{", style)) == 1
+    assert len(re.findall(r"section\.room\.room-busy\s*\{", style)) == 1
     background, _ = colours_for(style, "room-busy")
     assert is_reddish(background)
 
@@ -233,7 +240,7 @@ def test_the_green_and_red_backgrounds_meet_4_5_to_1_contrast_with_their_text() 
     busy_background, busy_text = colours_for(style, "room-busy")
     assert contrast_ratio(busy_background, busy_text) >= 4.5
 
-    assert len(re.findall(r"\.room-busy\s*\{", style)) == 1
+    assert len(re.findall(r"section\.room\.room-busy\s*\{", style)) == 1
 
 
 def test_the_status_word_is_still_fully_readable_with_colour_unavailable(
