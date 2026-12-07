@@ -10,6 +10,8 @@ from typing import Any
 import storage
 
 ROOMS = ("Alder", "Birch", "Cedar")
+CAPACITY = {"Alder": 4, "Birch": 6, "Cedar": 10}
+"""Each room's fixed seating capacity, shown on the board next to its name (display only)."""
 BOOKING_MINUTES = 30
 MAX_NAME_LENGTH = 40
 

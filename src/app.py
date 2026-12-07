@@ -98,6 +98,7 @@ def render_upcoming(entries: list[dict[str, str]]) -> str:
 def render_room(room: dict[str, Any]) -> str:
     """One room's section of the board: its status, its booking forms, and its upcoming list."""
     name = html.escape(room["name"])
+    capacity_text = html.escape(f"{room['name']} · seats {rooms.CAPACITY[room['name']]}")
     busy = room["status"] != "Free"
     if busy:
         booked_by = html.escape(room["booked_by"])
@@ -122,6 +123,7 @@ def render_room(room: dict[str, Any]) -> str:
     return (
         "<section>"
         f"<h2>{name}</h2>"
+        f"<p>{capacity_text}</p>"
         f'<p id="room-{name}-status">{status_text}</p>'
         f"{form}"
         f"{future_form}"
