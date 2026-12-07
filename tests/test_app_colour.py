@@ -213,15 +213,21 @@ def test_busy_and_blocked_rooms_cards_are_marked_and_coloured_the_same_red(
 def test_status_wording_is_unchanged_by_the_new_colour(monkeypatch: pytest.MonkeyPatch) -> None:
     """Checks AC-3 and EC-4."""
     _, _, free_body = call("/")
-    assert "Free" in room_section(free_body, "Alder")
+    free_section = room_section(free_body, "Alder")
+    assert re.search(r'class="room\s+room-free"', free_section) is not None
+    assert "Free" in free_section
 
     book("Alder", "Dana")
     _, _, busy_body = call("/")
-    assert re.search(r"Busy \(Dana, (29|30) min left\)", room_section(busy_body, "Alder"))
+    busy_section = room_section(busy_body, "Alder")
+    assert re.search(r'class="room\s+room-busy"', busy_section) is not None
+    assert re.search(r"Busy \(Dana, (29|30) min left\)", busy_section)
 
     monkeypatch.setattr(rooms, "board_status", fake_blocked_board_status)
     _, _, blocked_body = call("/")
-    assert "Blocked (Team stand-up, 15 min left)" in room_section(blocked_body, "Cedar")
+    blocked_section = room_section(blocked_body, "Cedar")
+    assert re.search(r'class="room\s+room-busy"', blocked_section) is not None
+    assert "Blocked (Team stand-up, 15 min left)" in blocked_section
 
 
 def test_the_refresh_script_maps_each_status_to_the_same_colour_class_as_the_server() -> None:
@@ -261,9 +267,16 @@ def test_the_status_word_is_still_fully_readable_with_colour_unavailable(
     """Checks AC-6 and EC-6."""
     book("Alder", "Dana")
     _, _, busy_body = call("/")
+    busy_section_with_style = room_section(busy_body, "Alder")
+    assert re.search(r'class="room\s+room-busy"', busy_section_with_style) is not None
+
     stripped_busy = without_style(busy_body)
     assert "<style" not in stripped_busy
-    assert re.search(r"Busy \(Dana, (29|30) min left\)", room_section(stripped_busy, "Alder"))
+    stripped_busy_section = room_section(stripped_busy, "Alder")
+    # The colour class rides along in the markup, but with no <style> block it colours nothing;
+    # the room's state must still be readable from the word alone.
+    assert re.search(r'class="room\s+room-busy"', stripped_busy_section) is not None
+    assert re.search(r"Busy \(Dana, (29|30) min left\)", stripped_busy_section)
     assert "Free" in room_section(stripped_busy, "Birch")
 
     monkeypatch.setattr(rooms, "board_status", fake_blocked_board_status)
@@ -278,6 +291,8 @@ def test_booking_and_api_status_are_unchanged_by_the_colour_feature() -> None:
     status, _, body = book("Alder", "Dana")
     assert status == "200 OK"
     assert "Booked Alder for Dana" in body
+    # The booking outcome is unchanged, but the room's card is now coloured for its new status.
+    assert re.search(r'class="room\s+room-busy"', room_section(body, "Alder")) is not None
 
     alder = find_room(api_status(), "Alder")
     assert set(alder.keys()) == {"name", "status", "booked_by", "minutes_remaining", "schedule"}
@@ -289,6 +304,16 @@ def test_the_existing_acceptance_suite_keeps_every_test_it_had() -> None:
     source = Path(__file__).with_name("test_app.py").read_text()
     for name in EXISTING_ACCEPTANCE_TESTS:
         assert f"def {name}(" in source, f"{name} is missing from tests/test_app.py"
+
+    # The markup those existing tests rely on (the per-room status/form ids) must still be there,
+    # alongside the new colour class and id this change adds to the same `section.room` element.
+    _, _, body = call("/")
+    for name in ROOMS:
+        assert f'id="room-{name}-status"' in body
+        assert f'id="room-{name}-form"' in body
+        section = room_section(body, name)
+        assert f'id="room-{name}"' in section
+        assert re.search(r'class="room\s+room-(free|busy)"', section) is not None
 
 
 def test_the_refresh_scripts_element_lookup_matches_the_servers_rendered_id() -> None:
