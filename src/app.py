@@ -16,7 +16,7 @@ StartResponse = Callable[[str, list[tuple[str, str]]], object]
 REFRESH_SCRIPT = """<script>
 function roomStatusText(room) {
     if (room.status === "Free") { return "Free"; }
-    return "Busy (" + room.booked_by + ", " + room.minutes_remaining + " min left)";
+    return room.status + " (" + room.booked_by + ", " + room.minutes_remaining + " min left)";
 }
 function formatTime(iso) {
     var d = new Date(iso);
@@ -56,10 +56,45 @@ setInterval(refreshBoard, 30000);
 </script>"""
 
 
+STYLE = """<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,sans-serif;background:#f4f5f7;color:#1f2933}
+header{background:#1f2933;color:#fff;padding:28px 40px}
+header h1{margin:0;font-size:30px;font-weight:600}
+header p{margin:6px 0 0;color:#c7ccd4;font-size:15px}
+main{max-width:1100px;margin:0 auto;padding:28px 40px 40px}
+.rooms{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
+section.room{background:#fff;border:1px solid #dde1e6;border-radius:12px;padding:22px 24px;
+box-shadow:0 1px 3px rgba(31,41,51,.06)}
+section.room h2{margin:0 0 4px;font-size:22px}
+.where{margin:0;color:#616e7c;font-size:14px}
+.facts{list-style:none;padding:0;margin:14px 0;display:flex;flex-wrap:wrap;gap:6px}
+.facts li{background:#eef0f3;border-radius:999px;padding:4px 10px;font-size:13px;color:#3e4c59}
+.status{font-weight:600;margin:12px 0}
+form{display:flex;gap:8px}
+input[type=text]{flex:1;padding:9px 10px;border:1px solid #cbd2d9;border-radius:8px;font:inherit}
+form[hidden]{display:none}
+button{white-space:nowrap;padding:9px 14px;border:0;border-radius:8px;background:#1f2933;color:#fff;font:inherit;cursor:pointer}
+#banner,#message{background:#fff;border:1px solid #dde1e6;border-radius:10px;padding:12px 16px;margin:0 0 20px}
+.label{margin:14px 0 4px;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#7b8794}
+.schedule{list-style:none;padding:0;margin:0;font-size:14px;color:#3e4c59}
+.schedule li{padding:3px 0;border-bottom:1px dashed #e4e7eb}
+.schedule span{display:inline-block;width:96px;color:#616e7c;font-variant-numeric:tabular-nums}
+footer{color:#7b8794;font-size:13px;margin-top:28px}
+</style>"""
+
+ROOM_FACTS = {
+    "Alder": ("Floor 3, east wing", ("4 seats", "Screen", "Whiteboard")),
+    "Birch": ("Floor 3, west wing", ("6 seats", "Screen", "Video calls")),
+    "Cedar": ("Floor 4, by the kitchen", ("10 seats", "Projector", "Video calls", "Whiteboard")),
+}
+
+
 def page(title: str, body: str) -> bytes:
     """A whole HTML page around `body` (already escaped)."""
-    return (f"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>{html.escape(title)}</title>"
-            f"</head><body>{body}</body></html>").encode()
+    return (f"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+            f"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{html.escape(title)}</title>"
+            f"{STYLE}</head><body>{body}</body></html>").encode()
 
 
 def render_room(room: dict[str, Any]) -> str:
@@ -68,7 +103,7 @@ def render_room(room: dict[str, Any]) -> str:
     busy = room["status"] != "Free"
     if busy:
         booked_by = html.escape(room["booked_by"])
-        status_text = f"Busy ({booked_by}, {room['minutes_remaining']} min left)"
+        status_text = f"{room['status']} ({booked_by}, {room['minutes_remaining']} min left)"
     else:
         status_text = "Free"
     hidden_attr = " hidden" if busy else ""
@@ -79,10 +114,21 @@ def render_room(room: dict[str, Any]) -> str:
         '<button type="submit">Book for 30 minutes</button>'
         "</form>"
     )
+    where, facts = ROOM_FACTS.get(room["name"], ("", ()))
+    facts_html = "".join(f"<li>{html.escape(fact)}</li>" for fact in facts)
+    slots = "".join(
+        f"<li><span>{datetime.fromisoformat(s['start']).strftime('%H:%M')}–"
+        f"{datetime.fromisoformat(s['end']).strftime('%H:%M')}</span> {html.escape(s['label'])}</li>"
+        for s in room.get("schedule", [])
+    )
+    schedule = f'<p class="label">Blocked today (IST)</p><ul class="schedule">{slots}</ul>' if slots else ""
     return (
-        "<section>"
+        '<section class="room">'
         f"<h2>{name}</h2>"
-        f'<p id="room-{name}-status">{status_text}</p>'
+        f'<p class="where">{html.escape(where)}</p>'
+        f'<ul class="facts">{facts_html}</ul>'
+        f"{schedule}"
+        f'<p class="status" id="room-{name}-status">{status_text}</p>'
         f"{form}"
         "</section>"
     )
@@ -115,7 +161,13 @@ def render_board(status: dict[str, Any], message: str | None = None, end: dateti
     """The whole board: heading, an optional result message, the banner, rooms, and the refresh script."""
     message_html = render_message(message, end)
     rooms_html = "".join(render_room(room) for room in status["rooms"])
-    return f"<h1>Hello</h1>{message_html}{render_banner(status)}{rooms_html}{REFRESH_SCRIPT}"
+    return (
+        "<header><h1>Meeting rooms</h1>"
+        f"<p>{html.escape(status.get('today', ''))} · Innovation floor · Book a room for 30 minutes</p></header>"
+        f'<main>{message_html}{render_banner(status)}<div class="rooms">{rooms_html}</div>'
+        "<footer>Need longer? Book again when your 30 minutes end.</footer></main>"
+        f"{REFRESH_SCRIPT}"
+    )
 
 
 def parse_form(environ: dict[str, Any]) -> dict[str, str]:

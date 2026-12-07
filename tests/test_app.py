@@ -69,7 +69,7 @@ def data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def test_the_home_page_answers() -> None:
     status, headers, body = call("/")
-    assert status == "200 OK" and headers["Content-Type"].startswith("text/html") and "<h1>Hello</h1>" in body
+    assert status == "200 OK" and headers["Content-Type"].startswith("text/html") and "<h1>Meeting rooms</h1>" in body
 
 
 def test_health_answers_ok() -> None:

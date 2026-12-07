@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, time, timedelta, timezone
 from typing import Any
 
 import storage
@@ -12,6 +12,16 @@ import storage
 ROOMS = ("Alder", "Birch", "Cedar")
 BOOKING_MINUTES = 30
 MAX_NAME_LENGTH = 40
+
+OFFICE_TZ = timezone(timedelta(hours=5, minutes=30), "IST")
+"""The office's clock: blocked slots and the board's date are in office time."""
+
+BLOCKED: dict[str, tuple[tuple[str, str, str], ...]] = {
+    "Alder": (("09:30", "10:00", "Team stand-up"), ("16:00", "17:00", "Design review")),
+    "Birch": (("11:00", "12:00", "Customer call"), ("15:00", "15:30", "Interviews")),
+    "Cedar": (("13:00", "14:00", "All-hands"), ("17:30", "18:00", "Cleaning")),
+}
+"""Each room's slots blocked every day (office time): nobody can book over them."""
 
 
 @dataclass
@@ -41,6 +51,25 @@ def validate_name(name: str) -> str | None:
     return None
 
 
+def blocked_today(room: str, now: datetime) -> list[dict[str, str]]:
+    """`room`'s blocked slots on `now`'s office date, as label and aware ISO start and end."""
+    day = now.astimezone(OFFICE_TZ).date()
+    slots = []
+    for start, end, label in BLOCKED.get(room, ()):
+        begins = datetime.combine(day, time.fromisoformat(start), OFFICE_TZ)
+        ends = datetime.combine(day, time.fromisoformat(end), OFFICE_TZ)
+        slots.append({"label": label, "start": begins.isoformat(), "end": ends.isoformat()})
+    return slots
+
+
+def _blocking(room: str, start: datetime, end: datetime) -> dict[str, str] | None:
+    """The first blocked slot of `room` that overlaps `start` to `end`, if any."""
+    for slot in blocked_today(room, start):
+        if datetime.fromisoformat(slot["start"]) < end and datetime.fromisoformat(slot["end"]) > start:
+            return slot
+    return None
+
+
 def _active(bookings: storage.Bookings, now: datetime) -> storage.Bookings:
     """`bookings` with any room whose booking has ended (inclusive) dropped back to free."""
     return {room: entry for room, entry in bookings.items() if datetime.fromisoformat(entry["end"]) > now}
@@ -64,8 +93,16 @@ def board_status(now: datetime | None = None) -> dict[str, Any]:
     ends = []
     for room in ROOMS:
         entry = active.get(room)
-        if entry is None:
-            room_list.append({"name": room, "status": "Free", "booked_by": None, "minutes_remaining": None})
+        schedule = blocked_today(room, now)
+        blocked = _blocking(room, now, now + timedelta(seconds=1))
+        if entry is None and blocked is not None:
+            end = datetime.fromisoformat(blocked["end"])
+            ends.append(end)
+            room_list.append({"name": room, "status": "Blocked", "booked_by": blocked["label"],
+                              "minutes_remaining": _minutes_remaining(end, now), "schedule": schedule})
+        elif entry is None:
+            room_list.append({"name": room, "status": "Free", "booked_by": None, "minutes_remaining": None,
+                              "schedule": schedule})
         else:
             end = datetime.fromisoformat(entry["end"])
             ends.append(end)
@@ -75,12 +112,15 @@ def board_status(now: datetime | None = None) -> dict[str, Any]:
                     "status": "Busy",
                     "booked_by": entry["name"],
                     "minutes_remaining": _minutes_remaining(end, now),
+                    "schedule": schedule,
                 }
             )
 
     any_room_free = any(r["status"] == "Free" for r in room_list)
     next_free_at = min(ends).isoformat() if not any_room_free and ends else None
-    return {"rooms": room_list, "any_room_free": any_room_free, "next_free_at": next_free_at}
+    today = now.astimezone(OFFICE_TZ)
+    return {"rooms": room_list, "any_room_free": any_room_free, "next_free_at": next_free_at,
+            "today": f"{today:%A} {today.day} {today:%B %Y}"}
 
 
 def book(room: str, name: str, now: datetime | None = None) -> BookingResult:
@@ -104,6 +144,11 @@ def book(room: str, name: str, now: datetime | None = None) -> BookingResult:
             return BookingResult(False, message)
 
         end = now + timedelta(minutes=BOOKING_MINUTES)
+        blocked = _blocking(room, now, end)
+        if blocked is not None:
+            begins = datetime.fromisoformat(blocked["start"]).strftime("%H:%M")
+            ends = datetime.fromisoformat(blocked["end"]).strftime("%H:%M")
+            return BookingResult(False, f"{room} is blocked for {blocked['label']} from {begins} to {ends} IST")
         active[room] = {"name": name, "start": now.isoformat(), "end": end.isoformat()}
         storage.save(active)
         message = f"Booked {room} for {name} until {end.strftime('%H:%M')} UTC"
