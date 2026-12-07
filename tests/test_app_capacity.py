@@ -194,11 +194,13 @@ def test_the_space_before_the_middle_dot_is_a_plain_breakable_space_not_nbsp() -
     space forcibly gluing them to one line), so a narrow layout is free to wrap the capacity onto
     its own line below the name."""
     body = board_body()
+    # No non-breaking space (as a literal character or as the "&nbsp;" entity) appears anywhere
+    # in the board, so nothing stops a narrow layout from wrapping the capacity text.
+    assert " " not in body
+    assert "&nbsp;" not in body
     for name, capacity in EXPECTED_CAPACITY.items():
         exact = f"{name} {MIDDLE_DOT} seats {capacity}"
         assert exact in body
-        assert f"{name} {MIDDLE_DOT}" not in body
-        assert f"{name}&nbsp;{MIDDLE_DOT}" not in body
 
 
 def test_each_rooms_name_and_capacity_sit_in_the_same_board_section() -> None:
