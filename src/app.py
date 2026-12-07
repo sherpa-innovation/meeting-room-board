@@ -71,8 +71,8 @@ section.room h2{margin:0 0 4px;font-size:22px}
 .facts{list-style:none;padding:0;margin:14px 0;display:flex;flex-wrap:wrap;gap:6px}
 .facts li{background:#eef0f3;border-radius:999px;padding:4px 10px;font-size:13px;color:#3e4c59}
 .status{font-weight:600;margin:12px 0}
-form{display:flex;gap:8px}
-input[type=text]{flex:1;padding:9px 10px;border:1px solid #cbd2d9;border-radius:8px;font:inherit}
+form{display:flex;flex-wrap:wrap;gap:8px}
+input[type=text]{flex:1;min-width:0;padding:9px 10px;border:1px solid #cbd2d9;border-radius:8px;font:inherit}
 form[hidden]{display:none}
 button{white-space:nowrap;padding:9px 14px;border:0;border-radius:8px;background:#1f2933;color:#fff;font:inherit;cursor:pointer}
 #banner,#message{background:#fff;border:1px solid #dde1e6;border-radius:10px;padding:12px 16px;margin:0 0 20px}
