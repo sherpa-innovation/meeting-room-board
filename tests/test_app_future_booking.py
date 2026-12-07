@@ -280,6 +280,42 @@ def test_legacy_post_without_a_slot_is_blocked_by_an_overlapping_future_reservat
     assert storage.load() == {}
 
 
+def test_the_boards_html_shows_the_booked_name_and_time_in_the_rooms_upcoming_list() -> None:
+    """Checks AC-9 and AC-17.
+
+    The board's rendered HTML (`GET /`), not only `/api/status`'s JSON, must show the new
+    per-room upcoming-slots list: a `render_room` that computes `room["upcoming"]` correctly but
+    never passes it to `render_upcoming`, or a `render_upcoming` never called from `render_room`,
+    would still pass every other test in this change, so this checks the HTML body itself.
+    """
+    start, end = a_future_slot()
+
+    booked_status, _, _ = book_slot("Alder", "Dana", start.isoformat())
+    assert booked_status == "200 OK"
+
+    _, _, body = call("/")
+
+    section = body.split("<h2>Alder</h2>", 1)[1].split("</section>", 1)[0]
+    start_ist = start.astimezone(rooms.IST).strftime("%H:%M")
+    end_ist = end.astimezone(rooms.IST).strftime("%H:%M")
+    assert "Dana" in section
+    assert start_ist in section
+    assert end_ist in section
+
+
+def test_the_boards_html_shows_no_upcoming_placeholder_for_an_untouched_room() -> None:
+    """Checks AC-8.
+
+    An untouched room's board section must render an empty upcoming list (no `<ul>`/`<li>`
+    markup, no stale or placeholder entry) in the HTML itself, not only in the JSON status.
+    """
+    _, _, body = call("/")
+
+    section = body.split("<h2>Birch</h2>", 1)[1].split("</section>", 1)[0]
+    assert "<ul>" not in section
+    assert "<li>" not in section
+
+
 def test_the_existing_immediate_book_form_and_status_ids_are_unchanged() -> None:
     """Checks AC-10, AC-11, AC-12, AC-13 and AC-14 (regression).
 
