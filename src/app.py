@@ -18,6 +18,9 @@ function roomStatusText(room) {
     if (room.status === "Free") { return "Free"; }
     return room.status + " (" + room.booked_by + ", " + room.minutes_remaining + " min left)";
 }
+function roomColourClass(room) {
+    return room.status === "Free" ? "room-free" : "room-not-free";
+}
 function formatTime(iso) {
     var d = new Date(iso);
     var pad = function (n) { return String(n).padStart(2, "0"); };
@@ -36,6 +39,11 @@ function refreshBoard() {
             if (statusEl) { statusEl.textContent = roomStatusText(room); }
             var formEl = document.getElementById("room-" + room.name + "-form");
             if (formEl) { formEl.hidden = room.status !== "Free"; }
+            var sectionEl = document.getElementById("room-" + room.name);
+            if (sectionEl) {
+                sectionEl.classList.remove("room-free", "room-not-free");
+                sectionEl.classList.add(roomColourClass(room));
+            }
         });
         var bannerEl = document.getElementById("banner");
         if (bannerEl) {
@@ -81,6 +89,8 @@ button{white-space:nowrap;padding:9px 14px;border:0;border-radius:8px;background
 .schedule li{padding:3px 0;border-bottom:1px dashed #e4e7eb}
 .schedule span{display:inline-block;width:96px;color:#616e7c;font-variant-numeric:tabular-nums}
 footer{color:#7b8794;font-size:13px;margin-top:28px}
+section.room.room-free{background:#d1fae5;color:#065f46}
+section.room.room-not-free{background:#fee2e2;color:#991b1b}
 </style>"""
 
 ROOM_FACTS = {
@@ -97,10 +107,16 @@ def page(title: str, body: str) -> bytes:
             f"{STYLE}</head><body>{body}</body></html>").encode()
 
 
+def room_status_class(status: str) -> str:
+    """The CSS class for a room's background: 'room-free' when Free, else 'room-not-free'."""
+    return "room-free" if status == "Free" else "room-not-free"
+
+
 def render_room(room: dict[str, Any]) -> str:
     """One room's section of the board: its status and its booking form."""
     name = html.escape(room["name"])
     busy = room["status"] != "Free"
+    cls = room_status_class(room["status"])
     if busy:
         booked_by = html.escape(room["booked_by"])
         status_text = f"{room['status']} ({booked_by}, {room['minutes_remaining']} min left)"
@@ -123,7 +139,7 @@ def render_room(room: dict[str, Any]) -> str:
     )
     schedule = f'<p class="label">Blocked today (IST)</p><ul class="schedule">{slots}</ul>' if slots else ""
     return (
-        '<section class="room">'
+        f'<section class="room {cls}" id="room-{name}">'
         f"<h2>{name}</h2>"
         f'<p class="where">{html.escape(where)}</p>'
         f'<ul class="facts">{facts_html}</ul>'
