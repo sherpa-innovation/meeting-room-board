@@ -8,6 +8,7 @@ sibling file, following this project's established pattern.
 from __future__ import annotations
 
 import io
+import itertools
 import json
 import threading
 from datetime import UTC, datetime, timedelta
@@ -78,7 +79,7 @@ def a_future_slot(index: int = 0) -> tuple[datetime, datetime]:
 def adjacent_pair() -> tuple[datetime, datetime]:
     """Two of the next available slot starts that are exactly 30 minutes apart (same business day)."""
     starts = [start for start, _ in rooms.available_slots(datetime.now(UTC))]
-    for first, second in zip(starts, starts[1:]):
+    for first, second in itertools.pairwise(starts):
         if second - first == timedelta(minutes=30):
             return first, second
     raise AssertionError("no two consecutive 30-minute slots found in the horizon")
