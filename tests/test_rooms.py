@@ -143,6 +143,28 @@ def test_slots_for_disables_a_slot_overlapping_a_stored_reservation_as_full() ->
     assert booked.disabled is True and booked.reason == "full"
 
 
+def test_slots_for_scans_every_entry_in_a_rooms_list_not_just_the_first() -> None:
+    """Checks AC-6: a room's list holds two live entries, and the slot overlapping only the
+    second (later) one is still disabled as full, proving the check scans every booking in the
+    room's list rather than stopping at a single existing entry."""
+    first_start = FIXED_NOW
+    first_end = first_start + timedelta(minutes=30)
+    second_start = FIXED_NOW + timedelta(hours=1)
+    second_end = second_start + timedelta(minutes=30)
+    storage.save_reservations({"Alder": [
+        _reservation("Pat", first_start, first_end),
+        _reservation("Lee", second_start, second_end),
+    ]})
+
+    options = rooms.slots_for("Alder", "Dana", now=FIXED_NOW)
+
+    untouched_gap = next(o for o in options if o.start == first_end)
+    assert untouched_gap.disabled is False and untouched_gap.reason is None
+
+    second_booked = next(o for o in options if o.start == second_start)
+    assert second_booked.disabled is True and second_booked.reason == "full"
+
+
 def test_slots_for_disables_every_slot_as_limit_reached_once_a_name_holds_3_bookings() -> None:
     """Checks AC-2 and AC-5 (EC-9)."""
     base = FIXED_NOW
@@ -264,6 +286,17 @@ def test_book_rejects_a_slot_starting_at_1800_ist_as_bad_request() -> None:
     assert storage.load_reservations() == {}
 
 
+def test_book_rejects_a_slot_starting_before_0900_ist_as_bad_request() -> None:
+    """Checks AC-3 and AC-16 (EC-6): `available_slots` never generates a slot starting before
+    9:00 IST, but `book`'s own windowed membership check must independently reject one too, in
+    case its business-hours logic ever diverges from `available_slots`'s."""
+    start_0830 = datetime(2026, 1, 7, 8, 30, tzinfo=rooms.IST)
+    result = rooms.book("Alder", "Dana", slot=start_0830.isoformat(), now=FIXED_NOW)
+
+    assert result.ok is False and result.bad_request is True
+    assert storage.load_reservations() == {}
+
+
 def test_book_rejects_a_slot_at_or_after_the_48_hour_horizon() -> None:
     """Checks AC-3 and AC-1 (EC-7)."""
     beyond = FIXED_NOW + rooms.HORIZON
@@ -287,6 +320,28 @@ def test_book_rejects_a_slot_overlapping_an_existing_booking() -> None:
 
     other_result = rooms.book("Alder", "Sam", slot=end.isoformat(), now=FIXED_NOW)
     assert other_result.ok is True
+
+
+def test_book_rejects_a_slot_overlapping_only_the_second_entry_in_a_rooms_list() -> None:
+    """Checks AC-6 and AC-7: with two live entries already stored for one room, a candidate slot
+    overlapping only the second (later) entry is still refused as full, and a non-overlapping
+    slot between the two still succeeds — proving `book`'s own overlap check, not just
+    `slots_for`'s, scans every booking in the room's list rather than a single existing entry."""
+    first_start = FIXED_NOW
+    first_end = first_start + timedelta(minutes=30)
+    second_start = FIXED_NOW + timedelta(hours=1)
+    second_end = second_start + timedelta(minutes=30)
+    storage.save_reservations({"Alder": [
+        _reservation("Pat", first_start, first_end),
+        _reservation("Lee", second_start, second_end),
+    ]})
+
+    blocked = rooms.book("Alder", "Dana", slot=second_start.isoformat(), now=FIXED_NOW)
+    assert blocked.ok is False and blocked.bad_request is True
+    assert "alder" in blocked.message.lower()
+
+    gap = rooms.book("Alder", "Sam", slot=first_end.isoformat(), now=FIXED_NOW)
+    assert gap.ok is True
 
 
 def test_book_rejects_an_otherwise_free_slot_once_the_name_is_at_the_cap() -> None:
@@ -382,7 +437,7 @@ def test_board_status_treats_an_in_progress_reservation_as_busy() -> None:
 
     alder = next(r for r in status["rooms"] if r["name"] == "Alder")
     assert alder["status"] == "Busy" and alder["booked_by"] == "Dana"
-    assert alder["minutes_remaining"] in (19, 20)
+    assert alder["minutes_remaining"] == 20
 
 
 # -- DESIGN_REVIEW.md Not tested ------------------------------------------------------------
