@@ -13,7 +13,10 @@ import rooms
 
 StartResponse = Callable[[str, list[tuple[str, str]]], object]
 
-REFRESH_SCRIPT = """<script>
+STATUS_CLASS = {"Free": "room-free", "Busy": "room-busy", "Blocked": "room-busy"}
+
+REFRESH_SCRIPT_TEMPLATE = """<script>
+var STATUS_CLASS = __STATUS_CLASS__;
 function roomStatusText(room) {
     if (room.status === "Free") { return "Free"; }
     return room.status + " (" + room.booked_by + ", " + room.minutes_remaining + " min left)";
@@ -36,6 +39,8 @@ function refreshBoard() {
             if (statusEl) { statusEl.textContent = roomStatusText(room); }
             var formEl = document.getElementById("room-" + room.name + "-form");
             if (formEl) { formEl.hidden = room.status !== "Free"; }
+            var roomEl = document.getElementById("room-" + room.name);
+            if (roomEl) { roomEl.className = "room " + STATUS_CLASS[room.status]; }
         });
         var bannerEl = document.getElementById("banner");
         if (bannerEl) {
@@ -55,6 +60,8 @@ refreshBoard();
 setInterval(refreshBoard, 30000);
 </script>"""
 
+REFRESH_SCRIPT = REFRESH_SCRIPT_TEMPLATE.replace("__STATUS_CLASS__", json.dumps(STATUS_CLASS))
+
 
 STYLE = """<style>
 *{box-sizing:border-box}
@@ -66,6 +73,8 @@ main{max-width:1100px;margin:0 auto;padding:28px 40px 40px}
 .rooms{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:20px}
 section.room{background:#fff;border:1px solid #dde1e6;border-radius:12px;padding:22px 24px;
 box-shadow:0 1px 3px rgba(31,41,51,.06)}
+section.room.room-free{background:#c6f6d5;color:#14532d}
+section.room.room-busy{background:#fed7d7;color:#742a2a}
 section.room h2{margin:0 0 4px;font-size:22px}
 .where{margin:0;color:#616e7c;font-size:14px}
 .facts{list-style:none;padding:0;margin:14px 0;display:flex;flex-wrap:wrap;gap:6px}
@@ -122,8 +131,9 @@ def render_room(room: dict[str, Any]) -> str:
         for s in room.get("schedule", [])
     )
     schedule = f'<p class="label">Blocked today (IST)</p><ul class="schedule">{slots}</ul>' if slots else ""
+    status_class = STATUS_CLASS[room["status"]]
     return (
-        '<section class="room">'
+        f'<section class="room {status_class}" id="room-{name}">'
         f"<h2>{name}</h2>"
         f'<p class="where">{html.escape(where)}</p>'
         f'<ul class="facts">{facts_html}</ul>'
