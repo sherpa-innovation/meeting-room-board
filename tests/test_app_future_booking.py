@@ -37,10 +37,16 @@ def call(path: str, method: str = "GET", body: str = "") -> tuple[str, dict[str,
     def start_response(status: str, headers: list[tuple[str, str]]) -> None:
         said["status"], said["headers"] = status, dict(headers)
 
+    if "?" in path:
+        path_info, query_string = path.split("?", 1)
+    else:
+        path_info, query_string = path, ""
+
     data_bytes = body.encode()
     environ = {
         "REQUEST_METHOD": method,
-        "PATH_INFO": path,
+        "PATH_INFO": path_info,
+        "QUERY_STRING": query_string,
         "CONTENT_LENGTH": str(len(data_bytes)),
         "CONTENT_TYPE": "application/x-www-form-urlencoded",
         "wsgi.input": io.BytesIO(data_bytes),
@@ -274,11 +280,27 @@ def test_legacy_post_without_a_slot_is_blocked_by_an_overlapping_future_reservat
 
 
 def test_the_existing_immediate_book_form_and_status_ids_are_unchanged() -> None:
-    """Checks AC-10, AC-11, AC-12, AC-13 and AC-14 (regression)."""
+    """Checks AC-10, AC-11, AC-12, AC-13 and AC-14 (regression).
+
+    The old immediate-book form, its ids, and its always-200 behaviour must keep working
+    exactly as today, but this requirement adds a second, additive "pick a future time" form
+    (a `GET` to `/book`) next to it (HLD.md section "src/app.py" - "render_room"). Checking only
+    the untouched ids/behaviour would already pass against today's unmodified code, so this also
+    asserts the new form is present alongside them - it fails until render_room grows it.
+    """
     _, _, body = call("/")
     for name in ROOMS:
         assert f'id="room-{name}-form"' in body
         assert f'id="room-{name}-status"' in body
+        assert f'<input type="hidden" name="room" value="{name}">' in body
+
+    assert 'method="get" action="/book"' in body
+    assert "pick a future time" in body.lower()
 
     status, _, _ = call("/book", method="POST", body=urlencode({"room": "Alder", "name": "Dana"}))
     assert status == "200 OK"
+
+    picker_status, _, picker_body = call("/book?room=Alder&name=Dana", method="GET")
+    assert picker_status == "200 OK"
+    assert "<select" in picker_body
+    assert 'name="slot"' in picker_body
