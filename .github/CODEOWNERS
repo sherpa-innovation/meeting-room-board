@@ -1,0 +1,8 @@
+# Written by SHERPA from the repository's config; change it through SHERPA.
+# The paths no Run may change; a change to them needs a code owner's review.
+
+/.github/ @njt1980
+/CLAUDE.md @njt1980
+/pyproject.toml @njt1980
+/requirements.txt @njt1980
+/tests/conftest.py @njt1980
