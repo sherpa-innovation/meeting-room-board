@@ -144,22 +144,40 @@ def test_a_blocked_room_carries_the_same_not_free_class_as_a_busy_room(
 
 
 def test_status_wording_is_unchanged_for_free_and_busy_rooms() -> None:
-    """Checks AC-5."""
+    """Checks AC-5.
+
+    Reads the status word from the same new `section.room` markup AC-1 adds (via
+    `room_section()`, which requires the new `id="room-{name}"` attribute), so this test fails
+    until that markup exists, rather than passing against today's unmodified rendering.
+    """
     _, _, body = call("/")
+    assert "room-free" in room_section(body, "Cedar").split()
     assert room_status_text(body, "Cedar") == "Free"
 
     book("Alder", "Dana")
     _, _, body = call("/")
+    assert "room-not-free" in room_section(body, "Alder").split()
     assert re.fullmatch(r"Busy \(Dana, (29|30) min left\)", room_status_text(body, "Alder"))
 
 
 def test_room_data_and_the_api_status_payload_shape_are_unchanged() -> None:
-    """Checks AC-6."""
+    """Checks AC-6.
+
+    The payload-shape assertions alone would pass even without this feature built (the API is
+    supposed to stay untouched), so this also confirms the new per-room section markup (AC-1)
+    is present on the same page, which fails until the change is made.
+    """
     status = api_status()
     assert set(status.keys()) == {"rooms", "any_room_free", "next_free_at", "today"}
     assert [r["name"] for r in status["rooms"]] == list(ROOMS)
     for room in status["rooms"]:
         assert set(room.keys()) == {"name", "status", "booked_by", "minutes_remaining", "schedule"}
+
+    _, _, body = call("/")
+    for name in ROOMS:
+        classes = room_section(body, name).split()
+        assert "room" in classes
+        assert "room-free" in classes or "room-not-free" in classes
 
 
 def test_free_and_not_free_backgrounds_meet_the_contrast_minimum_with_dark_text() -> None:
