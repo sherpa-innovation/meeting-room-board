@@ -62,8 +62,41 @@ def page(title: str, body: str) -> bytes:
             f"</head><body>{body}</body></html>").encode()
 
 
+def render_slot_form(room: str, name: str, slots: list[rooms.SlotOption]) -> str:
+    """The booking page's form: hidden room/name, a labelled slot dropdown, one submit button."""
+    room_esc = html.escape(room)
+    name_esc = html.escape(name)
+    options = []
+    for option in slots:
+        value = html.escape(option.start.isoformat())
+        label = html.escape(option.label)
+        disabled_attr = " disabled" if option.disabled else ""
+        options.append(f'<option value="{value}"{disabled_attr}>{label}</option>')
+    return (
+        '<form method="post" action="/book">'
+        f'<input type="hidden" name="room" value="{room_esc}">'
+        f'<input type="hidden" name="name" value="{name_esc}">'
+        f'<select name="slot">{"".join(options)}</select>'
+        '<button type="submit">Book</button>'
+        "</form>"
+    )
+
+
+def render_upcoming(entries: list[dict[str, str]]) -> str:
+    """An escaped list of a room's upcoming bookings (time range, IST, and name), or "" if none."""
+    if not entries:
+        return ""
+    items = []
+    for entry in entries:
+        start = datetime.fromisoformat(entry["start"]).astimezone(rooms.IST).strftime("%H:%M")
+        end = datetime.fromisoformat(entry["end"]).astimezone(rooms.IST).strftime("%H:%M")
+        text = html.escape(f"{start}-{end} (IST) {entry['name']}")
+        items.append(f"<li>{text}</li>")
+    return f"<ul>{''.join(items)}</ul>"
+
+
 def render_room(room: dict[str, Any]) -> str:
-    """One room's section of the board: its status and its booking form."""
+    """One room's section of the board: its status, its booking forms, and its upcoming list."""
     name = html.escape(room["name"])
     busy = room["status"] != "Free"
     if busy:
@@ -79,11 +112,20 @@ def render_room(room: dict[str, Any]) -> str:
         '<button type="submit">Book for 30 minutes</button>'
         "</form>"
     )
+    future_form = (
+        '<form method="get" action="/book">'
+        f'<input type="hidden" name="room" value="{name}">'
+        '<input type="text" name="name" placeholder="Your name" maxlength="40">'
+        '<button type="submit">Pick a future time</button>'
+        "</form>"
+    )
     return (
         "<section>"
         f"<h2>{name}</h2>"
         f'<p id="room-{name}-status">{status_text}</p>'
         f"{form}"
+        f"{future_form}"
+        f"{render_upcoming(room['upcoming'])}"
         "</section>"
     )
 
@@ -152,9 +194,23 @@ def app(environ: dict, start_response: StartResponse) -> Iterable[bytes]:
         start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
         return [json.dumps(status).encode()]
 
+    if path == "/book" and method == "GET":
+        query = parse_qs(environ.get("QUERY_STRING", ""), keep_blank_values=True)
+        room = query.get("room", [""])[0]
+        name = query.get("name", [""])[0]
+        if not room.strip():
+            start_response("400 Bad Request", [("Content-Type", "text/plain; charset=utf-8")])
+            return [b"room required"]
+        slots = rooms.slots_for(room, name)
+        start_response("200 OK", [("Content-Type", "text/html; charset=utf-8")])
+        return [page("Book a room", render_slot_form(room, name, slots))]
+
     if path == "/book" and method == "POST":
         form = parse_form(environ)
-        result = rooms.book(form.get("room", ""), form.get("name", ""))
+        result = rooms.book(form.get("room", ""), form.get("name", ""), form.get("slot"))
+        if result.bad_request:
+            start_response("400 Bad Request", [("Content-Type", "text/plain; charset=utf-8")])
+            return [result.message.encode()]
         status = rooms.board_status()
         start_response("200 OK", [("Content-Type", "text/html; charset=utf-8")])
         return [page("Meeting room board", render_board(status, result.message, result.end))]

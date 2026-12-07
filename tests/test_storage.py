@@ -39,3 +39,48 @@ def test_an_unreadable_bookings_file_is_logged_before_falling_back(
 
     assert result == {}
     assert "bookings" in caplog.text.lower()
+
+
+def reservations_file(tmp_path: Path) -> Path:
+    """Where the app stores its future-slot reservations, under the test's `DATA_DIR`."""
+    return tmp_path / "reservations.json"
+
+
+def test_reservations_round_trip_through_save_and_load() -> None:
+    """Checks AC-7."""
+    payload = {
+        "Alder": [
+            {"name": "Dana", "start": "2026-01-05T09:00:00+00:00", "end": "2026-01-05T09:30:00+00:00"},
+        ]
+    }
+
+    storage.save_reservations(payload)
+
+    assert storage.load_reservations() == payload
+
+
+def test_a_missing_reservations_file_falls_back_to_empty(tmp_path: Path) -> None:
+    """Checks AC-7."""
+    assert not reservations_file(tmp_path).exists()
+
+    assert storage.load_reservations() == {}
+
+
+def test_a_reservations_file_holding_non_mapping_json_falls_back_to_empty(tmp_path: Path) -> None:
+    """Checks AC-7."""
+    reservations_file(tmp_path).write_text(json.dumps(["not", "a", "mapping"]))
+
+    assert storage.load_reservations() == {}
+
+
+def test_an_unreadable_reservations_file_is_logged_before_falling_back(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Checks AC-7 and CLAUDE.md's "never a stack trace" rule."""
+    reservations_file(tmp_path).write_text("not valid json {{{")
+
+    with caplog.at_level("WARNING"):
+        result = storage.load_reservations()
+
+    assert result == {}
+    assert "reservations" in caplog.text.lower()
